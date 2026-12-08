@@ -1,0 +1,236 @@
+THE CODEBASE 
+PHASE 1 (midterm review)
+generate_test.py code:
+# library to interact with Ubuntu,
+import os
+# the name of the folder that will be created 
+folder_name = "Honeyfolder"
+# a function to make directories 
+os.makedirs(folder_name, exist_ok=True)
+
+# a python list Loop through the extensions 
+for ext in [".txt", ".docx"]:
+    # for each extension create file from 1 to 10
+    for i in range(1, 11):
+        # the names for the files 
+        file_name = f"sensitive_file_{i}{ext}"
+        # join the files and the folder
+        file_path = os.path.join(folder_name, file_name)
+        # open the files and write on them
+        with open(file_path, "w") as f:
+            f.write(f"This is bait data for {ext} file number {i}.")
+# output text to the terminal screen
+print(f"Successfully created 10 txt files and 10 docx files in {folder_name}!")
+
+test_command.txt content:
+python3 -c "import time; f=open('Honeyfolder/sensitive_file_1.txt', 'w'); f.write('attack'); time.sleep(5); f.close()"
+
+detector.py code:
+# a library for time functions
+import time
+# a library to interact with the Operating System
+import os
+# a library to interact with Linux kernel to see (Process IDs) and what files are open
+import psutil
+# a module for timestamps for the forensic log function
+from datetime import datetime
+# a class for watching a specific folder
+from watchdog.observers import Observer
+# a class for handling file events 
+from watchdog.events import FileSystemEventHandler
+
+# The Forensic Logger function
+def log_defense_action(pid, name, target_file):
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    log_entry = f"[{timestamp}] THREAT NEUTRALIZED | Process: {name} (PID: {pid}) | Target: {target_file}\n"
+    with open("defense_log.txt", "a") as log:
+        log.write(log_entry)
+
+# a new class that inherits all the file watching abilities from the watchdog library
+class RansomwareDetector(FileSystemEventHandler):
+    # the watchdog library runs this exact function when it detects an IN_MODIFY kernel event
+    def on_modified(self, event):
+        # a Filter that ignore .swp which are temporary harmless files and not folders (only files) 
+        if not event.is_directory and not event.src_path.endswith('.swp'):
+            # gives us the file name 
+            target_filename = os.path.basename(event.src_path)
+            
+            # output that watchdog saw the file change
+            print(f"\n[*] File modification detected: {target_filename}")
+            print("[*] Scanning process table for attacker PID...")
+            # a boolean flag to track if it caught the attacker or if they were too fast
+            pid_found = False
+            
+            # a loop that go through every single running program in the Linux process table
+            for proc in psutil.process_iter(['pid', 'name']):
+                # start error handling because processes might close while we are scanning them
+                try:
+                    # a loop that go through all files currently held open by this specific process
+                    for item in proc.open_files():
+                        # Checks if our bait file is inside the process absolute path
+                        if target_filename in item.path:
+                            # Grabs the exact Process ID (PID) and name to target
+                            pid = proc.info['pid']
+                            name = proc.info['name']
+                            print(f"[!] ALERT: Process '{name}' (PID: {pid}) is attacking!")
+                            
+                            # gives the PID to psutil to target that specific process   
+                            p = psutil.Process(pid)
+                            # the action Sends the SIGKILL command to terminate the ransomware/target
+                            p.kill() 
+                            print(f"[+] DEFENSE SUCCESS: Process {pid} terminated.")
+                            
+                            # a Call to our custom logging function to record the action   
+                            log_defense_action(pid, name, target_filename)
+                            print("[*] Action recorded in defense_log.txt")
+                            # Updates the flag since it got caught 
+                            pid_found = True
+                            # Exits the loop immediately to save CPU power since the threat is dead
+                            return 
+                            
+                # Ignores errors for protected system files or processes that closed during the scan
+                except (psutil.AccessDenied, psutil.NoSuchProcess):
+                    continue
+            
+            # If the scan finishes and the process already closed the file
+            if not pid_found:
+                print("[-] Warning: File handle closed before PID could be captured (Action too fast).")
+
+# Environment Setup
+# Gets the full absolute path from the root of the hard drive to the target folder
+path = os.path.abspath("./Honeyfolder")
+# Creates the watcher object that runs in the background 
+observer = Observer()
+# Gives the watcher our custom logic and target path and ignores sub folders (recursive=False)
+observer.schedule(RansomwareDetector(), path, recursive=False)
+# Turns the background watcher on
+observer.start()
+
+print(f"DEFENSE ACTIVE: Monitoring {path}...")
+# Starts an infinite loop to keep the main script alive while the observer(watcher) runs in the background
+try:
+    while True:
+        # stops for 1 second per loop so it doesn't max out the computer CPU
+        time.sleep(1)
+# Safe shutdown if we press Ctrl+C (Keyboard Interrupt) in the terminal
+except KeyboardInterrupt:
+    observer.stop()
+# Merges the background thread safely so the script closes without breaking the VM (because of infinite loops) 
+observer.join()
+
+
+PHASE 2 
+The updated detector.py code:
+ 
+# a library to pause the script and save CPU power
+import time
+# a library to interact with the Operating System and file system
+import os
+# a library to run background system commands like GUI popups
+import subprocess
+# a module to get the exact time for our forensic logs
+from datetime import datetime
+
+# a list of the specific high-risk folders our EDR will protect
+TARGET_DIRS = [
+    # dynamically gets the Home directory of the current user so the path never breaks
+    os.path.expanduser("~/Desktop/nukeMe"),
+    os.path.expanduser("~/Documents/Vault"),
+    os.path.expanduser("~/Downloads/Secure")
+]
+
+# a function to push native Ubuntu notifications to the screen
+def trigger_ui_popup(target_file, zone):
+    # sets the text that will appear in the alert
+    title = "CRITICAL: Ransomware Blocked!"
+    message = f"Threat Neutralized in {zone}!\nTarget Protected: {target_file}"
+    # start error handling just in case the desktop environment is glitching
+    try:
+        # runs the notify-send tool with maximum urgency for 5 seconds
+        subprocess.run(["notify-send", "-u", "critical", "-t", "5000", title, message])
+    # ignores errors so a failed GUI popup doesn't crash the entire defense shield
+    except Exception:
+        pass
+
+# a function to permanently record neutralized threats
+def log_defense_action(target_file, zone):
+    # formats the exact current time for the record
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # the exact text that will be written into the text file
+    log_entry = f"[{timestamp}] THREAT NEUTRALIZED | Zone: {zone} | Target: {target_file}\n"
+    
+    # an absolute path to guarantee the background service always drops the file on the Desktop
+    log_path = os.path.expanduser("~/Desktop/defense_log.txt")
+    # opens the log file in append mode ("a") so we don't overwrite older records
+    with open(log_path, "a") as log:
+        log.write(log_entry)
+
+# the main entry point where the script starts running
+if __name__ == "__main__":
+    print("[*] Initializing Multi-Zone Active Polling EDR...")
+    
+    # a loop to make sure all our bait folders actually exist before we scan them
+    for directory in TARGET_DIRS:
+        # safely creates the protected folders if they are missing so the script doesn't crash
+        os.makedirs(directory, exist_ok=True)
+        print(f"  -> Armed Zone: {directory}")
+
+    # start error handling for safe manual shutdowns
+    try:
+        # starts an infinite loop to keep the shield running forever in the background
+        while True:
+            # a loop that goes through each of our protected folders
+            for current_zone in TARGET_DIRS:
+                # takes a snapshot of all the files currently sitting inside the folder
+                current_files = os.listdir(current_zone)
+                
+                # a loop to check every single file in that snapshot
+                for file in current_files:
+                    
+                    # the exact Indicator of Compromise (IoC) that triggers the kinetic strike
+                    if file.endswith(".sss"):
+                        
+                        # sends a native SIGKILL command to the Linux kernel to instantly destroy the ransomware processes
+                        os.system("pkill -9 -f encryptTarget")
+                        os.system("pkill -9 -f main.py")
+                        
+                        # extracts just the folder name for a cleaner log output
+                        zone_name = os.path.basename(current_zone)
+                        
+                        # calls our custom telemetry functions
+                        trigger_ui_popup(file, zone_name)
+                        log_defense_action(file, zone_name)
+                        
+                        # deletes the partially encrypted garbage file to clean the battlefield
+                        os.remove(os.path.join(current_zone, file))
+                        
+                        # exits the file loop immediately to start a fresh scan since the threat is dead
+                        break
+                        
+            # an OS yield that pauses the script for 10 milliseconds to completely prevent 100% CPU usage
+            time.sleep(0.01)
+            
+    # safe shutdown if someone manually presses Ctrl+C in the terminal
+    except KeyboardInterrupt:
+        print("\n[*] Shutting down defense.")
+
+autostart/edr-defense.desktop code:
+ 
+[Desktop Entry]
+Type=Application
+Exec=bash -c "sleep 5 && /usr/bin/python3 /home/test1/Desktop/detector.py"
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+Name=WannaLaugh EDR Defense
+Comment=Active Polling Ransomware Shield
+
+the canary file code:
+ 
+head -c 100M </dev/urandom > ~/Desktop/nukeMe/000_heavy_canary.txt
+
+
+
+
+
+
