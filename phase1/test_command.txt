@@ -1,0 +1,1 @@
+python3 -c "import time; f=open('Honeyfolder/sensitive_file_1.txt', 'w'); f.write('attack'); time.sleep(5); f.close()"

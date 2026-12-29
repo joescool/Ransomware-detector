@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Exec=bash -c "sleep 5 && /usr/bin/python3 /home/test1/Desktop/detector.py"
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+Name=WannaLaugh EDR Defense
+Comment=Active Polling Ransomware Shield

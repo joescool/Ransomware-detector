@@ -28,9 +28,12 @@ A lightweight, Python-based ransomware detection and response tool for Ubuntu, b
 │   ├── generate_test.py        # Creates the Honeyfolder with 20 bait files
 │   ├── detector.py             # Watchdog-based detector (event-driven)
 │   └── test_command.txt        # One-line simulated attack
-└── phase2/
-    ├── detector.py             # Multi-zone polling EDR
-    └── edr-defense.desktop     # GNOME autostart entry
+├── phase2/
+│   ├── detector.py             # Multi-zone polling EDR
+│   └── edr-defense.desktop     # GNOME autostart entry
+├── FC382-Project_Report_Group-20 1.docx     # Project report
+├── FC382-Project_Group-20.pptx              # Presentation
+└── Screen Recording 2026-06-02 134031.mp4   # Demo recording
 ```
 
 Both phases have a file called `detector.py`, so keep them in separate folders.
